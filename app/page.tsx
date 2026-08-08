@@ -1,69 +1,505 @@
-import Image from "next/image";
+'use client';
+
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  Building2, 
+  Send, 
+  Bot, 
+  User, 
+  HelpCircle, 
+  Briefcase, 
+  Laptop, 
+  DollarSign, 
+  Megaphone, 
+  Compass,
+  FileText, 
+  ArrowRight,
+  Database,
+  Filter,
+  CheckCircle,
+  AlertCircle,
+  Loader2,
+  Sparkles
+} from 'lucide-react';
+
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+interface RetrievedDoc {
+  content: string;
+  metadata: {
+    department: string;
+    source: string;
+  };
+}
+
+const DEPARTMENTS = [
+  { id: 'Auto', name: 'Auto-Detect', icon: Compass, desc: 'Let the agent automatically classify the target department.', color: 'from-indigo-500 to-violet-600' },
+  { id: 'HR', name: 'Human Resources', icon: Briefcase, desc: 'Leave policies, code of conduct, parental benefits, performance reviews.', color: 'from-blue-500 to-sky-600' },
+  { id: 'IT', name: 'Information Technology', icon: Laptop, desc: 'Hardware orders, password security, VPN remote work, licensing.', color: 'from-emerald-500 to-teal-600' },
+  { id: 'Finance', name: 'Finance & Payroll', icon: DollarSign, desc: 'Payroll processing dates, travel expenses, claim thresholds.', color: 'from-amber-500 to-orange-600' },
+  { id: 'Marketing', name: 'Marketing & Brand', icon: Megaphone, desc: 'Brand assets, logo style, social media rules, PR contacts.', color: 'from-rose-500 to-pink-600' },
+  { id: 'Operations', name: 'Operations & Facilities', icon: Building2, desc: 'Office hours, guest passes, security, fire safety, room booking.', color: 'from-fuchsia-500 to-purple-600' }
+];
+
+const SUGGESTED_QUESTIONS: Record<string, string[]> = {
+  Auto: [
+    "What is our annual leave allocation?",
+    "What are the password security rules?",
+    "When do salaries get credited?"
+  ],
+  HR: [
+    "How many days of annual leave do I get?",
+    "What is the company policy on maternity leave?",
+    "How does the performance review rating scale work?"
+  ],
+  IT: [
+    "How often do I need to change my password?",
+    "What is the policy for using personal devices?",
+    "What is the procedure to report a phishing email?"
+  ],
+  Finance: [
+    "What day of the month is payroll processed?",
+    "How long do I have to submit expense claims?",
+    "What is the hotel budget limit for travel?"
+  ],
+  Marketing: [
+    "What is the hex code of the primary brand color?",
+    "What is the company policy on speaking to journalists?",
+    "Where should I download slides and templates?"
+  ],
+  Operations: [
+    "What are the standard hours the office is open?",
+    "What should I do if I lose my office security badge?",
+    "Where is the assembly point in case of a fire evacuation?"
+  ]
+};
 
 export default function Home() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [selectedDept, setSelectedDept] = useState<string>('Auto');
+  const [input, setInput] = useState<string>('');
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [activeClassifiedDept, setActiveClassifiedDept] = useState<string>('None');
+  const [retrievedDocs, setRetrievedDocs] = useState<RetrievedDoc[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [threadId] = useState<string>(() => 'thread_' + Math.random().toString(36).substring(2, 10));
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+  useEffect(() => {
+    // Scroll to bottom whenever messages change
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isLoading]);
+
+  const handleSend = async (text: string) => {
+    if (!text.trim() || isLoading) return;
+
+    setError(null);
+    const userMessage: ChatMessage = { role: 'user', content: text };
+    setMessages(prev => [...prev, userMessage]);
+    setInput('');
+    setIsLoading(true);
+
+    try {
+      // Map history to server schema
+      const historyPayload = messages.map(msg => ({
+        role: msg.role,
+        content: msg.content
+      }));
+
+      const response = await fetch(`${backendUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: text,
+          department: selectedDept,
+          thread_id: threadId,
+          history: historyPayload
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`API Error: ${response.status} ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      
+      const assistantMessage: ChatMessage = {
+        role: 'assistant',
+        content: data.response
+      };
+
+      setMessages(prev => [...prev, assistantMessage]);
+      setActiveClassifiedDept(data.classified_department);
+      setRetrievedDocs(data.retrieved_docs || []);
+
+    } catch (err: any) {
+      console.error(err);
+      setError(err.message || 'Could not connect to the backend server. Make sure it is running.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const currentIcon = () => {
+    const dept = DEPARTMENTS.find(d => d.id === selectedDept);
+    const IconComponent = dept ? dept.icon : Compass;
+    return <IconComponent className="w-5 h-5" />;
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="flex h-screen w-full bg-[#080d19] text-slate-100 overflow-hidden font-sans relative">
+      {/* Decorative Radial Backgrounds */}
+      <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-indigo-900/10 blur-[120px] rounded-full pointer-events-none"></div>
+      <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-blue-900/10 blur-[120px] rounded-full pointer-events-none"></div>
+
+      {/* Main Grid Layout */}
+      <div className="flex w-full h-full p-4 lg:p-6 gap-6 relative z-10">
+        
+        {/* Left Side: App Branding & Department Filter Panel */}
+        <div className="w-[320px] shrink-0 hidden md:flex flex-col gap-4 h-full">
+          {/* Logo Section */}
+          <div className="glass-panel rounded-2xl p-5 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+              <Sparkles className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h1 className="font-bold text-lg leading-tight bg-gradient-to-r from-white to-slate-300 bg-clip-text text-transparent">
+                ABC Solutions
+              </h1>
+              <p className="text-xs text-indigo-400 font-medium">HR Hybrid RAG Portal</p>
+            </div>
+          </div>
+
+          {/* Department Selector */}
+          <div className="glass-panel rounded-2xl p-5 flex-1 flex flex-col overflow-hidden">
+            <div className="flex items-center gap-2 mb-4 shrink-0">
+              <Filter className="w-4 h-4 text-indigo-400" />
+              <h2 className="font-semibold text-sm tracking-wide uppercase text-slate-300">
+                Department Filter
+              </h2>
+            </div>
+
+            {/* List of cards */}
+            <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+              {DEPARTMENTS.map(dept => {
+                const IconComponent = dept.icon;
+                const isSelected = selectedDept === dept.id;
+                return (
+                  <button
+                    key={dept.id}
+                    onClick={() => {
+                      setSelectedDept(dept.id);
+                      setRetrievedDocs([]);
+                      setActiveClassifiedDept('None');
+                    }}
+                    className={`w-full text-left p-3.5 rounded-xl transition-all duration-300 flex items-start gap-3 border ${
+                      isSelected 
+                        ? 'bg-slate-800/80 border-indigo-500/50 shadow-md shadow-indigo-500/5' 
+                        : 'bg-slate-900/40 hover:bg-slate-850/60 border-white/5 hover:border-white/10'
+                    }`}
+                  >
+                    <div className={`p-2 rounded-lg bg-gradient-to-br ${dept.color} shrink-0`}>
+                      <IconComponent className="w-4 h-4 text-white" />
+                    </div>
+                    <div className="overflow-hidden">
+                      <div className="flex items-center justify-between">
+                        <span className={`font-semibold text-sm ${isSelected ? 'text-indigo-300' : 'text-slate-200'}`}>
+                          {dept.name}
+                        </span>
+                        {isSelected && (
+                          <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></div>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1 leading-normal line-clamp-2">
+                        {dept.desc}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Status Indicators */}
+            <div className="mt-4 pt-3 border-t border-white/5 space-y-1.5 text-[11px] text-slate-400 shrink-0">
+              <div className="flex items-center justify-between">
+                <span>Vector Store</span>
+                <span className="flex items-center gap-1 text-emerald-400">
+                  <CheckCircle className="w-3.5 h-3.5" />
+                  FAISS Local
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Short-Term Memory</span>
+                <span className="flex items-center gap-1 text-cyan-400">
+                  <CheckCircle className="w-3.5 h-3.5" />
+                  Postgres (NeonDB)
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        {/* Middle Area: Chat Feed */}
+        <div className="flex-1 flex flex-col h-full glass-panel rounded-3xl overflow-hidden relative">
+          {/* Top Panel Header */}
+          <div className="p-4 border-b border-white/5 flex items-center justify-between bg-slate-900/20 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="md:hidden p-2 rounded-lg bg-slate-850 border border-white/5">
+                {currentIcon()}
+              </div>
+              <div>
+                <h2 className="font-semibold text-slate-200 flex items-center gap-2 text-sm md:text-base">
+                  HR Portal Agent
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-900/60 text-indigo-300 border border-indigo-500/20 font-mono">
+                    Groq LLM
+                  </span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Filtering Active: <span className="font-semibold text-indigo-400">{DEPARTMENTS.find(d => d.id === selectedDept)?.name}</span>
+                </p>
+              </div>
+            </div>
+            
+            {/* Mobile Department Selector Dropdown */}
+            <div className="md:hidden">
+              <select
+                value={selectedDept}
+                onChange={(e) => {
+                  setSelectedDept(e.target.value);
+                  setRetrievedDocs([]);
+                  setActiveClassifiedDept('None');
+                }}
+                className="bg-slate-900 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+              >
+                {DEPARTMENTS.map(dept => (
+                  <option key={dept.id} value={dept.id}>{dept.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Chat Messages */}
+          <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+            {messages.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center max-w-lg mx-auto text-center space-y-6">
+                <div className="w-16 h-16 rounded-2xl bg-indigo-950/40 border border-indigo-500/20 flex items-center justify-center shadow-inner">
+                  <Bot className="w-8 h-8 text-indigo-400" />
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-lg font-bold text-slate-250">Ask the Company Guidelines</h3>
+                  <p className="text-sm text-slate-400">
+                    Hello! I have loaded all guidelines for ABC Solutions. Select a department filter or type in "Auto-Detect" mode to query my corporate knowledge base.
+                  </p>
+                </div>
+
+                {/* Suggested Questions Grid */}
+                <div className="w-full text-left space-y-3">
+                  <span className="text-xs font-semibold text-slate-400 tracking-wider uppercase flex items-center gap-1.5">
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    Suggested Prompts for {DEPARTMENTS.find(d => d.id === selectedDept)?.name}
+                  </span>
+                  <div className="grid grid-cols-1 gap-2">
+                    {SUGGESTED_QUESTIONS[selectedDept]?.map((q, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => handleSend(q)}
+                        className="w-full text-left p-3.5 rounded-xl bg-slate-900/40 hover:bg-slate-800/80 border border-white/5 hover:border-indigo-500/20 text-xs font-medium text-slate-300 hover:text-white transition-all flex items-center justify-between group"
+                      >
+                        <span>{q}</span>
+                        <ArrowRight className="w-3 h-3 text-slate-500 group-hover:text-indigo-400 transition-colors shrink-0 ml-2" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4 max-w-3xl mx-auto">
+                {messages.map((msg, index) => {
+                  const isUser = msg.role === 'user';
+                  return (
+                    <div 
+                      key={index} 
+                      className={`flex gap-3.5 max-w-full animate-slide-in ${isUser ? 'justify-end' : 'justify-start'}`}
+                    >
+                      {/* Avatar */}
+                      {!isUser && (
+                        <div className="w-9 h-9 rounded-xl bg-indigo-900/60 border border-indigo-500/20 flex items-center justify-center shrink-0 shadow-md">
+                          <Bot className="w-4.5 h-4.5 text-indigo-400" />
+                        </div>
+                      )}
+                      
+                      {/* Message Content */}
+                      <div className={`p-4 rounded-2xl max-w-[85%] leading-relaxed text-sm ${
+                        isUser 
+                          ? 'bg-gradient-to-br from-indigo-500 to-blue-600 text-white rounded-tr-none font-medium' 
+                          : 'bg-slate-900/70 border border-white/5 text-slate-200 rounded-tl-none shadow-sm'
+                      }`}>
+                        {msg.content.split('\n').map((line, i) => (
+                          <p key={i} className={line.trim() === '' ? 'h-3' : 'mb-1.5 last:mb-0'}>
+                            {line}
+                          </p>
+                        ))}
+                      </div>
+
+                      {isUser && (
+                        <div className="w-9 h-9 rounded-xl bg-slate-800 border border-white/5 flex items-center justify-center shrink-0">
+                          <User className="w-4.5 h-4.5 text-slate-300" />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {/* Loading skeleton */}
+                {isLoading && (
+                  <div className="flex gap-3.5 justify-start">
+                    <div className="w-9 h-9 rounded-xl bg-indigo-900/60 border border-indigo-500/20 flex items-center justify-center shrink-0">
+                      <Bot className="w-4.5 h-4.5 text-indigo-400" />
+                    </div>
+                    <div className="p-4 rounded-2xl bg-slate-900/70 border border-white/5 rounded-tl-none shadow-sm flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-indigo-400 typing-dot"></span>
+                      <span className="w-2 h-2 rounded-full bg-indigo-400 typing-dot"></span>
+                      <span className="w-2 h-2 rounded-full bg-indigo-400 typing-dot"></span>
+                    </div>
+                  </div>
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+            )}
+          </div>
+
+          {/* Backend Error Alert */}
+          {error && (
+            <div className="mx-4 mb-2 p-3.5 rounded-xl bg-red-950/30 border border-red-500/20 flex items-start gap-2.5 text-xs text-red-300 max-w-3xl md:mx-auto md:w-full md:px-4">
+              <AlertCircle className="w-4.5 h-4.5 text-red-400 shrink-0" />
+              <div className="flex-1">
+                <span className="font-semibold">Backend Connection Issue:</span> {error}
+                <p className="mt-1 text-[11px] text-red-400/80">
+                  Please verify that the FastAPI backend server is running locally on port 8000 and the GROQ_API_KEY is configured in your backend/.env file.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Message Input Panel */}
+          <div className="p-4 border-t border-white/5 bg-slate-900/20 shrink-0">
+            <form 
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSend(input);
+              }}
+              className="max-w-3xl mx-auto flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={`Ask ${DEPARTMENTS.find(d => d.id === selectedDept)?.name}...`}
+                disabled={isLoading}
+                className="flex-1 bg-slate-900 border border-white/5 focus:border-indigo-500/50 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none transition-all focus:ring-1 focus:ring-indigo-500/20 disabled:opacity-50"
+              />
+              <button
+                type="submit"
+                disabled={isLoading || !input.trim()}
+                className="p-3 bg-indigo-650 hover:bg-indigo-650/90 disabled:bg-slate-800/80 disabled:opacity-50 text-white rounded-xl transition-all shadow-md shadow-indigo-600/10 cursor-pointer disabled:cursor-not-allowed shrink-0"
+              >
+                {isLoading ? (
+                  <Loader2 className="w-4.5 h-4.5 animate-spin" />
+                ) : (
+                  <Send className="w-4.5 h-4.5" />
+                )}
+              </button>
+            </form>
+            <p className="text-[10px] text-center text-slate-500 mt-2">
+              ABC Solutions Assistant searches local vector chunks based on metadata filters and generates replies with LLM.
+            </p>
+          </div>
         </div>
-      </main>
+
+        {/* Right Side: RAG Retrieval Inspector Panel */}
+        <div className="w-[340px] shrink-0 hidden xl:flex flex-col gap-4 h-full">
+          <div className="glass-panel rounded-2xl p-5 flex-1 flex flex-col overflow-hidden">
+            <div className="flex items-center gap-2 mb-3 shrink-0">
+              <Database className="w-4.5 h-4.5 text-indigo-400" />
+              <h2 className="font-bold text-sm tracking-wide uppercase text-slate-300">
+                RAG Inspector
+              </h2>
+            </div>
+            <p className="text-xs text-slate-400 leading-normal mb-4 shrink-0">
+              Validate semantic search results, matching scores, and document sources used in this session.
+            </p>
+
+            {/* Diagnostics Stats */}
+            <div className="space-y-2 mb-4 shrink-0">
+              <div className="bg-slate-950/40 border border-white/5 rounded-xl p-3 flex justify-between items-center text-xs">
+                <span className="text-slate-400 font-medium">Selected Filter</span>
+                <span className="text-indigo-400 font-semibold font-mono">
+                  {selectedDept}
+                </span>
+              </div>
+              <div className="bg-slate-950/40 border border-white/5 rounded-xl p-3 flex justify-between items-center text-xs">
+                <span className="text-slate-400 font-medium">Resolved Department</span>
+                <span className={`font-semibold font-mono px-2 py-0.5 rounded text-[10px] ${
+                  activeClassifiedDept === 'None' 
+                    ? 'bg-slate-800 text-slate-400' 
+                    : 'bg-indigo-900/60 text-indigo-300 border border-indigo-500/20'
+                }`}>
+                  {activeClassifiedDept}
+                </span>
+              </div>
+              <div className="bg-slate-950/40 border border-white/5 rounded-xl p-3 flex justify-between items-center text-xs">
+                <span className="text-slate-400 font-medium">Retrieved Chunks</span>
+                <span className="text-emerald-400 font-bold font-mono">
+                  {retrievedDocs.length} Chunks
+                </span>
+              </div>
+            </div>
+
+            {/* Source Documents Feed */}
+            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+              <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide shrink-0">
+                Source Document Chunks
+              </div>
+              {retrievedDocs.length === 0 ? (
+                <div className="h-[200px] border border-dashed border-white/5 rounded-xl flex flex-col items-center justify-center text-slate-500 text-center p-4">
+                  <Database className="w-6 h-6 text-slate-650 mb-2" />
+                  <p className="text-xs">No active search sources.</p>
+                  <p className="text-[10px] mt-1 text-slate-600">Ask a question to see the matching metadata chunks retrieved from FAISS.</p>
+                </div>
+              ) : (
+                retrievedDocs.map((doc, idx) => (
+                  <div key={idx} className="bg-slate-950/30 border border-white/5 rounded-xl p-3.5 space-y-2.5 animate-slide-in">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="flex items-center gap-1 text-indigo-400 font-medium font-mono">
+                        <FileText className="w-3 h-3" />
+                        {doc.metadata.source}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-500/20 font-semibold font-mono">
+                        Dept: {doc.metadata.department}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-350 leading-relaxed font-mono whitespace-pre-wrap bg-slate-950/60 p-2.5 rounded-lg max-h-[160px] overflow-y-auto border border-white/5">
+                      {doc.content}
+                    </div>
+                    <div className="flex items-center justify-between text-[9px] text-slate-500">
+                      <span className="text-emerald-400/80 flex items-center gap-0.5 font-medium">
+                        <CheckCircle className="w-2.5 h-2.5" /> Checked Metadata
+                      </span>
+                      <span>Chunk {idx + 1}</span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+      </div>
     </div>
   );
 }
